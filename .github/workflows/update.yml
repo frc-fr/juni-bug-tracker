@@ -20,7 +20,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url || steps.deploy_again.outputs.page_url }}
     steps:
+      # The tip of main when the job starts: a run queued behind another sees the data it pushed.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
 
       - uses: actions/setup-python@v5
         with:
@@ -46,7 +49,7 @@ jobs:
           node --test tests/site/logic.test.js
 
       # The PDFs are not versioned: the cache only spares downloading them again.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: |
             .cache/pdfs
@@ -69,7 +72,14 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git commit -m "Update Junos data"
-            git push
+            if ! git push; then
+              if git pull --rebase && git push; then
+                echo "Pushed after another run's data"
+              else
+                git rebase --abort 2>/dev/null || true
+                echo "::warning::Data not pushed: main changed meanwhile, the next run collects it again"
+              fi
+            fi
           fi
 
       - name: Build the site
@@ -98,8 +108,22 @@ jobs:
       # After the publication: a red run asks for the code to be adapted, the site is already up to date.
       - name: Check the real PDFs
         if: success()
-        run: pytest -m corpus
+        run: |
+          set -o pipefail
+          pytest -m corpus -rs | tee corpus.log
+          if grep -q '^SKIPPED' corpus.log; then
+            echo "::warning::Some checks were skipped: their documents are not in the cache"
+          fi
 
       - name: Check the processing report
         if: success() || failure()
         run: junibugs check
+
+      # Even after a failure: a page downloaded by this run is not downloaded again later.
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            .cache/pdfs
+            .cache/srn
+          key: pdfs-${{ github.run_id }}
