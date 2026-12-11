@@ -485,10 +485,10 @@
       "version": "25.4R1",
       "branch": "25.4",
       "pdf_url": "https://networkingdocs.hpe.com/documentation/us/en/software/junos/release-notes/25.4/junos-release-notes-25.4r1/junos-release-notes-25.4r1.pdf",
-      "etag": "fb77b-65c3e5c5a1943",
-      "last_modified": "Thu, 24 Sep 2026 17:59:27 GMT",
-      "size": 1030011,
-      "sha256": "481640640ad754330164319ac119d576151e851f9b7080ecd36df2121a4c7bc6"
+      "etag": "f8229-66259fccfa3db",
+      "last_modified": "Fri, 11 Dec 2026 11:28:13 GMT",
+      "size": 1016361,
+      "sha256": "1468258445a2f7cb14326ad3fa99888428b6c67ce8e2682a4e75c933d6793c09"
     },
     {
       "system": "junos",
