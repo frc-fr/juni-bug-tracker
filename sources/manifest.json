@@ -235,10 +235,10 @@
       "version": "25.4R1",
       "branch": "25.4",
       "pdf_url": "https://networkingdocs.hpe.com/documentation/us/en/software/junos/release-notes/25.4/junos-evo-release-notes-25.4r1/junos-evo-release-notes-25.4r1.pdf",
-      "etag": "ef6c8-65b9c12d62a45",
-      "last_modified": "Wed, 16 Sep 2026 16:22:29 GMT",
-      "size": 980680,
-      "sha256": "8944c66fdd7cdc60bd2067221a58df347bc8297819b08464768025b4f2af4b54"
+      "etag": "e5319-66291f628efb3",
+      "last_modified": "Mon, 14 Dec 2026 06:14:59 GMT",
+      "size": 938777,
+      "sha256": "0d26e1f6e5e4bc17649865448ec5a5f0b4b2cdca705da7857b63d8807c7862d1"
     },
     {
       "system": "evo",
