@@ -123,7 +123,11 @@ def update_releases(path: Path, manifest: Dict[str, dict], client) -> Dict[str, 
             version = f"{train}-S{service}"
             if service in known or (service in gone and service <= top):
                 continue
-            response = client.request("HEAD", article_url(system, version))
+            try:
+                response = client.request("HEAD", article_url(system, version))
+            except (RuntimeError, OSError) as error:
+                log.error("%s not looked for: %s", entry_key(system, version), error)
+                break
             if response.status_code == 200:
                 log.info("%s: service release found", entry_key(system, version))
                 releases[entry_key(system, version)] = {"system": system, "version": version}

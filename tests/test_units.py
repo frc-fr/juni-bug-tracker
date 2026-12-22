@@ -350,3 +350,31 @@ def test_every_listed_pr_of_a_pdf_is_accounted_for(tmp_path):
     assert [f["rule"] for f in document.findings] == ["security", "status_unknown"]
     assert document.prose == {"1000004"} and document.released == "2026-01-09"
     assert document.headings["Open Issues"] and not document.headings.get("Table of Contents", False)
+
+
+def test_a_number_glued_to_the_text_is_read():
+    from junibugs.parser import ENDS_WITH_PR, PR
+    assert PR.findall("not meeting G.8273.2 maskPR1707127") == ["1707127"]
+    assert PR.findall("nh-hwidx 400215PR1849471 High Availability") == ["1849471"]
+    assert PR.findall("PR 1700001. PR1700002 PR170000199") == ["1700001", "1700002"]
+    assert ENDS_WITH_PR.search("error on node Re0PR1848612") and not PR.search("the NPR 1848612 form")
+
+
+def test_a_pdf_that_fails_does_not_stop_the_others(tmp_path):
+    from junibugs.collect import download_pdfs
+
+    class Answer:
+        content = b"%PDF-1.7"
+
+        def raise_for_status(self):
+            pass
+
+    class Client:
+        def request(self, method, url):
+            if url == "a":
+                raise RuntimeError("giving up after 4 attempts")
+            return Answer()
+
+    manifest = {f"junos-25.{n}R1": {"system": "junos", "version": f"25.{n}R1", "pdf_url": url, "etag": "e"}
+                for n, url in ((2, "a"), (4, "b"))}
+    assert download_pdfs(manifest, tmp_path, Client()) == ["junos-25.4R1"]

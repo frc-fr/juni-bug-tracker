@@ -77,7 +77,8 @@ Un traitement GitHub Actions s'exécute du lundi au vendredi à 9 h 15, 14 h 15 
 Paris, et sur lancement manuel. Cet horaire est décrit dans `sources/schedule.yml`, que le site lit pour
 l'afficher. Il collecte, extrait, publie le site sur GitHub Pages, puis contrôle. Ce que le code ne sait pas
 lire est publié dans `data/report.json` et sur la page « État du traitement » ; le passage finit en échec
-pour le signaler. La mise à jour ne s'arrête que si moins de 75 % des documents sont lus : le site garde
+pour le signaler. Un document ou une source
+qui ne répond pas ne le met en échec que si cela dure (7 jours, 48 heures). La mise à jour ne s'arrête que si moins de 75 % des documents sont lus : le site garde
 alors sa version précédente.
 
 À chaque passage, les PDF déjà connus ne sont vérifiés que par une requête HEAD, et seuls les articles

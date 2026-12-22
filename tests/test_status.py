@@ -2,6 +2,7 @@
 import json
 import logging
 import re
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -40,6 +41,8 @@ def test_publication_threshold():
     assert report.publication(docs, 12)["published"]
     assert not report.publication(docs + [{"status": "not_understood", "kept": None}], 12)["published"]
     assert report.publication([{"status": "unreachable", "kept": None}] * 10, 12)["published"]
+    # Withdrawn by the vendor, or read from a copy: its last reading stays by rule, nothing failed.
+    assert report.publication([{"status": "left_out", "kept": "2026-01-01"}] * 5, 5)["read_share"] == 1
 
 
 def test_unused_sections_hide_releases():
@@ -58,7 +61,54 @@ def test_a_source_records_its_errors(tmp_path):
     sources = {s["name"]: s for s in report.load(path)["sources"]}
     assert sources["notes"]["status"] == "error" and sources["notes"]["errors"] == ["https://example.com/a returned 404"]
     assert sources["lifecycle"]["status"] == "ok" and sources["lifecycle"]["last_success"]
-    assert report.check(report.load(path)) == ["source in error: notes: https://example.com/a returned 404"]
+    assert report.waiting(report.load(path)) == ["source in error: notes: https://example.com/a returned 404"]
+    assert report.check(report.load(path)) == []
+
+
+def test_a_network_failure_stops_its_step_only(tmp_path):
+    path = tmp_path / "report.json"
+    with report.source(path, "notes"):
+        raise RuntimeError("GET https://example.com: giving up after 4 attempts")
+    assert report.load(path)["sources"][0]["status"] == "error" and not report.check(report.load(path))
+    with pytest.raises(KeyError):
+        with report.source(path, "notes"):
+            raise KeyError("a bug of the code")
+    assert report.check(report.load(path))
+
+
+def test_what_the_code_must_adapt_to_never_waits(tmp_path):
+    path = tmp_path / "report.json"
+    with report.source(path, "notes"):
+        logging.getLogger("x").error("a note nothing follows", extra=report.ADAPT)
+    assert report.check(report.load(path)) == ["source in error: notes: a note nothing follows"]
+
+
+def ago(**delta) -> str:
+    return (datetime.now(timezone.utc) - timedelta(**delta)).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+
+
+def test_only_a_lasting_incident_fails_the_run():
+    def left(status, kinds, since):
+        doc = {"status": status, "group": "G", "title": "T", "url": "u", "since": since,
+               "findings": [report.finding(kind, "r", "p", "", [], "") for kind in kinds]}
+        return bool(report.check({"documents": [doc]}))
+
+    assert not left("unreachable", ["unreachable"], ago(days=3)[:10])
+    assert left("unreachable", ["unreachable"], ago(days=9)[:10])
+    assert left("unreachable", ["unreachable", "suspect"], ago(days=0)[:10])
+    assert left("suspect", ["suspect"], ago(days=0)[:10]) and left("not_understood", ["not_understood"], ago(days=0)[:10])
+    source = {"name": "s", "status": "error", "errors": ["e"]}
+    assert not report.check({"sources": [{**source, "since": ago(hours=20)}]})
+    assert report.check({"sources": [{**source, "since": ago(hours=50)}]})
+
+
+def test_a_summary_stands_for_its_document():
+    ids = {"vendor": {"A", "B", "C"}, "read": {"A"}, "ruled": {"B"}, "failed": set(), "unaccounted": {"C"}}
+    found = report.summary("T", [report.finding("left_out", "security", "p", "", ["B"], "")], ids, {"Bugs": True}, {"D"})
+    assert json.loads(json.dumps(found)) == found
+    assert report.document("k", "G", "T", "u", found["findings"], found["ids"], None)["ids"] == {
+        "vendor": 3, "read": 1, "ruled": 1, "failed": 0, "unaccounted": ["C"]}
+    assert report.last_reading("T", 4)["ids"]["read"] == 4
 
 
 def test_status_page_texts_exist():

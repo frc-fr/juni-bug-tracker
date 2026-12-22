@@ -23,8 +23,9 @@ import fitz
 from .normalize import canonical_family, models_in
 from .report import accounting, finding
 
-PR = re.compile(r"\bPR\s?(\d{6,8})\b")
-ENDS_WITH_PR = re.compile(r"\bPR\s?\d{6,8}\s*[.,;)]*\s*$")
+# Some notes glue the number to the word before it ("G.8273.2 maskPR1707127"), or to the one after.
+PR = re.compile(r"(?:\bPR\s?|PR)(\d{6,8})(?!\d)")
+ENDS_WITH_PR = re.compile(r"(?:\bPR\s?|PR)\d{6,8}\s*[.,;)]*\s*$")
 VULNERABILITY = re.compile(r"\bvulnerabilit(?:y|ies)\b", re.I)
 CVE_REFERENCE = re.compile(r"[\s(,;]*\bCVE-\d{4}-\d{4,}\b[)]?", re.I)
 WORKAROUND = re.compile(r"\b(?:As a )?workaround\s*[:,]\s*", re.I)

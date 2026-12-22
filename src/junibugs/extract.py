@@ -90,44 +90,55 @@ class Tally:
     urls: Dict[str, str] = field(default_factory=dict)
     prose: List[dict] = field(default_factory=list)
     total: int = 0
+    # What the last reading of each document said: one the cache no longer holds is reported from it.
+    summaries: Dict[str, dict] = field(default_factory=dict)
 
     def add(self, key: str, system: str, title: str, url: str, findings: List[dict], parsed, had: int,
-            kept: Optional[str]) -> bool:
+            kept: Optional[str], fresh: bool = True) -> bool:
         """Count one document; return whether its last reading is kept rather than the new one.
 
         `parsed` is the Document or Notice read, None when nothing could be read; `had`
-        the number of PRs of its last reading, `kept` the date of that reading.
+        the number of PRs of its last reading, `kept` the date of that reading. `fresh`
+        is False for a document this run had no reason to download again.
         """
         self.total += 1
         group = SYSTEMS[system]
-        ids: Dict[str, Set[str]] = {bucket: set() for bucket in BUCKETS}
+        reading: Optional[dict] = None
         if parsed:
-            findings = findings + parsed.findings
+            found = list(parsed.findings)
             ids = parsed.accounting()
             places: Dict[Tuple[str, str], List[str]] = {}
             for bug in sorted(ids["unaccounted"]):
                 places.setdefault(parsed.listed[bug], []).append(bug)
             for (page, where), bugs in places.items():
-                findings.append(report.finding("suspect", "unaccounted", page, where, bugs,
+                found.append(report.finding("suspect", "unaccounted", page, where, bugs,
                                                "PR numbers the document lists that no rule of the code accounts for"))
             count = len(ids["read"])
             if had and not count:
                 findings.append(report.finding("suspect", "lost_bugs", url, "", [], f"the document had {had} PRs and has none now"))
             elif had and count < (1 - report.DROP_LIMIT) * had:
                 findings.append(report.finding("suspect", "drop", url, "", [], f"{count} PRs read, {had} before"))
-            self.headings[key] = parsed.headings
-            if parsed.prose:
-                self.prose.append({"key": key, "title": title, "page": url, "count": len(parsed.prose),
-                                   "ids": sorted(parsed.prose)[:report.EXAMPLES]})
+            reading = report.summary(title, found, ids, parsed.headings, parsed.prose)
+        elif not any(f["kind"] == "not_understood" for f in findings):
+            reading = self.summaries.get(key) or (report.last_reading(title, had) if had else None)
+        if reading:
+            findings = findings + reading["findings"]
+            self.headings[key] = reading["headings"]
+            if reading["prose"]:
+                self.prose.append({"key": key, "title": title, "page": url, "count": len(reading["prose"]),
+                                   "ids": reading["prose"][:report.EXAMPLES]})
+        ids = reading["ids"] if reading else report.NO_IDS
         self.urls[key] = url
         keep = parsed is None or any(f["rule"] in ("lost_bugs", "drop") for f in findings)
+        if parsed and not keep:
+            self.summaries[key] = reading
         totals = self.groups.setdefault(group, {"name": group, "documents": 0, **{bucket: 0 for bucket in BUCKETS}})
         totals["documents"] += 1
         for bucket in BUCKETS:
-            totals[bucket] += len(ids[bucket])
+            totals[bucket] += report.size(ids[bucket])
         if report.status_of(findings) != "read":
             self.entries.append(report.document(key, group, title, url, findings, ids, self.previous.get(key),
-                                                (kept or "—") if keep and had else None))
+                                                (kept or "—") if keep and had and fresh else None))
         return keep
 
 
@@ -141,8 +152,6 @@ def extract_pdfs(manifest_path: Path, cache: Path, output: Path, changes: List[d
     manifest = load_manifest(manifest_path)
     for key, entry in sorted(manifest.items(), key=lambda item: sort_key(item[1])):
         pdf = cache / f"{key}.pdf"
-        if not pdf.exists() and not entry.get("unavailable"):
-            continue
         system, version = entry["system"], entry["version"]
         url = entry["pdf_url"]
         target = output / system / f"{version}.json"
@@ -157,6 +166,9 @@ def extract_pdfs(manifest_path: Path, cache: Path, output: Path, changes: List[d
         if entry.get("unavailable"):
             findings.append(report.finding("unreachable", "http", url, "", [],
                                            "the PDF no longer answers at its address: its last reading stays"))
+        elif not pdf.exists():
+            findings.append(report.finding("unreachable", "http", url, "", [],
+                                           "the PDF could not be downloaded: tried again on the next run"))
         had = len({o["bug_id"] for o in previous["observations"]}) if previous else 0
         title = f"{SYSTEMS[system]} {version} Release Notes"
         keep = tally.add(key, system, title, url, findings, document, had, (previous or {}).get("revised"))
@@ -190,8 +202,8 @@ def extract_srn(srn_path: Path, cache: Path, output: Path, attachments: Path, ta
     """Read the rendered SRN articles, or the PDF copies added by hand, into data/extracted/srn/.
 
     A PDF copy replaces the article of the same release, which may be shown empty to
-    visitors. An article without file in the cache keeps its committed reading, uncounted,
-    unless its rendering failed: it is then unreachable.
+    visitors. An article without file in the cache keeps its committed reading, and is
+    reported from its summary, unless its rendering failed: it is then unreachable.
     """
     output.mkdir(parents=True, exist_ok=True)
     releases = load_releases(srn_path)
@@ -237,11 +249,12 @@ def extract_srn(srn_path: Path, cache: Path, output: Path, attachments: Path, ta
         elif entry.get("unread") in UNREAD_RULES:
             rule, detail = UNREAD_RULES[entry["unread"]]
             findings.append(report.finding("left_out", rule, url, "", [], detail))
-        else:
-            continue
+        elif not previous:
+            findings.append(report.finding("unreachable", "http", url, "", [], "the article was never read"))
         had = len({item["bug_id"] for item in previous["items"]}) if previous else 0
         title = f"{SYSTEMS[system]} {version} Software Release Notification"
-        if tally.add(key, system, title, url, findings, notice, had, (previous or {}).get("created")):
+        if tally.add(key, system, title, url, findings, notice, had, (previous or {}).get("created"),
+                     fresh=bool(source or findings)):
             continue
         write_notice(target, notice, "pdf" if source.suffix == ".pdf" else "article")
         log.info("%s: %d PRs, %d security entries left out", key, len(notice.items), notice.skipped)
@@ -262,12 +275,15 @@ def extract_all(manifest_path: Path, cache: Path, output: Path, changes_path: Pa
     date = date or today()
     baseline = not changes_path.exists()
     changes = read_changes(changes_path)
-    tally = Tally({d["key"]: d for d in report.load(report_path).get("documents", [])})
+    summaries_path = report.summaries_path(report_path)
+    tally = Tally({d["key"]: d for d in report.load(report_path).get("documents", [])},
+                  summaries=report.load(summaries_path))
     extract_pdfs(manifest_path, cache, output, changes, baseline, date, tally)
     extract_srn(srn_path, srn_cache, output / "srn", srn_attachments, tally)
     for found in tally.entries:
         if found["status"] in report.TO_FIX:
             log.warning("%s: %s %s", found["key"], found["status"], ", ".join(sorted({f["rule"] for f in found["findings"]})))
+    report.save_summaries(summaries_path, {key: found for key, found in tally.summaries.items() if key in tally.urls})
     order = list(SYSTEMS.values())
     summary = report.build(report_path, tally.entries, tally.total,
                            sorted(tally.groups.values(), key=lambda g: order.index(g["name"])),

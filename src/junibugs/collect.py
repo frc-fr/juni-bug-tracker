@@ -126,7 +126,12 @@ def update_manifest(path: Path, client: Client) -> Dict[str, dict]:
     for key, entry in sorted(manifest.items(), key=lambda item: sort_key(item[1])):
         if entry.get("manual"):
             continue
-        state = object_state(client, entry["pdf_url"])
+        try:
+            state = object_state(client, entry["pdf_url"])
+        except (RuntimeError, OSError) as error:
+            # As it was: checked again on the next run. The other PDFs go on.
+            log.error("%s not checked: %s", key, error)
+            continue
         if state is None:
             log.error("%s: PDF no longer reachable", key)
             entry["unavailable"] = True
@@ -138,7 +143,11 @@ def update_manifest(path: Path, client: Client) -> Dict[str, dict]:
     for system in SYSTEMS:
         for version in candidates(manifest, system):
             url = pdf_url(system, version)
-            state = object_state(client, url)
+            try:
+                state = object_state(client, url)
+            except (RuntimeError, OSError) as error:
+                log.error("%s not looked for: %s", entry_key(system, version), error)
+                continue
             if state:
                 log.info("%s: new release found", entry_key(system, version))
                 manifest[entry_key(system, version)] = {
@@ -161,10 +170,15 @@ def download_pdfs(manifest: Dict[str, dict], cache: Path, client: Client) -> Lis
         if current:
             entry.setdefault("sha256", hashlib.sha256(target.read_bytes()).hexdigest())
             continue
-        response = client.request("GET", entry["pdf_url"])
-        response.raise_for_status()
-        if not response.content.startswith(b"%PDF"):
-            raise RuntimeError(f"{key}: {entry['pdf_url']} is not a PDF")
+        try:
+            response = client.request("GET", entry["pdf_url"])
+            response.raise_for_status()
+            if not response.content.startswith(b"%PDF"):
+                raise RuntimeError(f"{entry['pdf_url']} is not a PDF")
+        except (RuntimeError, OSError) as error:
+            # Its stamp stays the old one: downloaded on the next run. The other PDFs go on.
+            log.error("%s not downloaded: %s", key, error)
+            continue
         target.write_bytes(response.content)
         stamp.write_text(entry.get("etag", ""))
         entry["sha256"] = hashlib.sha256(response.content).hexdigest()

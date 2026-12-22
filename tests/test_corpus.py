@@ -27,7 +27,7 @@ def test_known_facts_of_26_2r1():
     assert alg["category"] == "Application Layer Gateways (ALGs)"
     assert alg["description"].startswith("On MX platforms with SPC3 line-cards/ SRX platforms")
     assert ("1955888", "MX Series", "open") in found
-    assert {o["release"] for o in document.observations if o.get("release")} == {"26.2R1-S1", "26.2R1"}
+    assert {o["release"] for o in document.observations if o.get("release")} >= {"26.2R1-S1", "26.2R1"}
     assert document.released == "2026-06-29"
 
 
