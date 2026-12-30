@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-30T13:23:40+00:00",
+  "generated": "2026-12-30T22:26:31+00:00",
   "publication": {"minimum": 0.75, "published": true, "read_share": 1.0},
   "totals": {"documents": 194, "left_out": 132, "not_understood": 0, "read": 62, "suspect": 0, "unreachable": 0},
   "groups": [
@@ -144,8 +144,8 @@
   "sources": [
     {"adapt": false, "count": 1, "errors": ["hardware end of life kept as it was: GET https://support.juniper.net/support/eol/product/acx_series/: giving up after 4 attempts"], "last_success": "2026-12-30T08:17:46+00:00", "name": "hardware", "since": "2026-12-30T13:21:42+00:00", "status": "error", "url": null},
     {"adapt": false, "count": 1, "errors": ["support dates kept as they were: GET https://support.juniper.net/support/eol/software/junos/: giving up after 4 attempts"], "last_success": "2026-12-30T08:17:33+00:00", "name": "lifecycle", "since": "2026-12-30T13:19:41+00:00", "status": "error", "url": null},
-    {"adapt": false, "count": 0, "errors": [], "last_success": "2026-12-30T13:17:39+00:00", "name": "notes", "since": null, "status": "ok", "url": null},
-    {"adapt": false, "count": 0, "errors": [], "last_success": "2026-12-30T13:21:45+00:00", "name": "recommended", "since": null, "status": "ok", "url": null},
-    {"adapt": false, "count": 0, "errors": [], "last_success": "2026-12-30T13:23:25+00:00", "name": "srn", "since": null, "status": "ok", "url": null}
+    {"adapt": false, "count": 0, "errors": [], "last_success": "2026-12-30T22:20:38+00:00", "name": "notes", "since": null, "status": "ok", "url": null},
+    {"adapt": false, "count": 0, "errors": [], "last_success": "2026-12-30T22:24:43+00:00", "name": "recommended", "since": null, "status": "ok", "url": null},
+    {"adapt": false, "count": 0, "errors": [], "last_success": "2026-12-30T22:26:23+00:00", "name": "srn", "since": null, "status": "ok", "url": null}
   ]
 }
